@@ -1,19 +1,24 @@
 ### Module for shape design ###
-import math
+import math, copy, numpy
 import matplotlib.pyplot as plt
-import copy
-import numpy
 
 
 # This is a point, but the truer representation of the object is a position vector. Will manipulate it as such.
 class Point:
     def __repr__(self):
-            return f"Point: {round(float(self.x_coord), 5)}, {round(float(self.y_coord), 5)}, {round(float(self.z_coord), 5)}"
+            return f"Point: {round(self.x_coord, 2)}, {round(self.y_coord, 2)}, {round(self.z_coord, 2)}"
 
-    def __init__(self, x, y, z):
+    def __init__(self, x, y, z, state=None):
         self.x_coord = x
         self.y_coord = y
         self.z_coord = z
+        if state is not None:
+            # self.rho = state[0]
+            # self.u = state[1]
+            # self.v = state[2]
+            # self.w = state[3]
+            # self.h = state[4]
+            self.T = state # CHANGE LATER ---> This is for the thermal solver (need to adjust for CFD later on)
 
     def __add__(self, other_point):
         return Point(self.x_coord + other_point.x_coord, self.y_coord + other_point.y_coord, self.z_coord + other_point.z_coord)
@@ -29,6 +34,18 @@ class Point:
     
     def __truediv__(self, scalar):
         return Point(self.x_coord / scalar, self.y_coord / scalar, self.z_coord / scalar)
+
+    def __eq__(self, other_point):
+        if not isinstance(other_point, Point):
+            return NotImplemented
+        return (
+            self.x_coord == other_point.x_coord and 
+            self.y_coord == other_point.y_coord and 
+            self.z_coord == other_point.z_coord
+        )
+
+    def __hash__(self):
+        return hash((round(float(self.x_coord), 12), round(float(self.y_coord), 12), round(float(self.z_coord), 12)))
     
     def make_copy(self):
         return Point(copy.deepcopy(self.x_coord), copy.deepcopy(self.y_coord), copy.deepcopy(self.z_coord))
@@ -44,6 +61,7 @@ class Point:
     
     @property
     def magnitude(self):
+        # Cartesian Position Vector Magnitude
         return numpy.sqrt(self.x_coord**2 + self.y_coord**2 + self.z_coord**2)
 
 

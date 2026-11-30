@@ -8,7 +8,7 @@ from ross.probe import Probe
 # clears the terminal (package warnings from ROSS dependencies)
 subprocess.run(["cls"], shell=True)
 
-# Inputs
+### Inputs ###
 L1 = 0.044
 L2 = 0.08
 L3 = 0.044
@@ -40,26 +40,21 @@ disk = ross.DiskElement(n=0, m=disk_mass, Ip=disk_IP, Id=disk_ID)
 bearing1 = ross.BallBearingElement(n=bearing1_node, n_balls=num_balls, d_balls=ball_diameter, fs=static_loading, alpha=0)
 bearing2 = ross.BallBearingElement(n=bearing2_node, n_balls=num_balls, d_balls=ball_diameter, fs=static_loading, alpha=0)
 
-# Rotor Object & Analyses
-rotor = ross.Rotor(shaft_elements=elements, disk_elements=[disk], bearing_elements = [bearing1, bearing2])
-static_analysis = rotor.run_static()
-modal_analysis = rotor.run_modal(speed=shaft_speed, num_modes=16)
-torsional_modes = [mode for mode, shape in enumerate(modal_analysis.shapes) if shape.mode_type == "Torsional"]
-
 ### RESULTS ###
 
 # Geometry
+rotor = ross.Rotor(shaft_elements=elements, disk_elements=[disk], bearing_elements = [bearing1, bearing2])
 # rotor.plot_rotor().show()
-# print(round(rotor.m, 2))
-# print(rotor.CG)
 
 # Static Analysis
+static_analysis = rotor.run_static()
 # static_analysis.plot_free_body_diagram().show()
 # static_analysis.plot_deformation().show()
 # static_analysis.plot_shearing_force().show()
 # static_analysis.plot_bending_moment().show()
 
 # Modal Analysis
+modal_analysis = rotor.run_modal(speed=shaft_speed, num_modes=16)
 # print(len(modal_analysis.wn))
 # modal_analysis.plot_mode_2d(1).show()
 # modal_analysis.plot_mode_2d(4).show()
@@ -71,6 +66,7 @@ torsional_modes = [mode for mode, shape in enumerate(modal_analysis.shapes) if s
 # modal_analysis.plot_mode_3d(7).show()
 
 # Torsional Analysis
+torsional_modes = [mode for mode, shape in enumerate(modal_analysis.shapes) if shape.mode_type == "Torsional"]
 # modal_analysis.plot_mode_3d(torsional_modes[0], animation=True).show()
 
 # Campbell Diagram
@@ -83,10 +79,10 @@ campbell = rotor.run_campbell(speed_range)
 
 # Unbalance Response (Frequency Domain)
 frequency_response = rotor.run_freq_response(speed_range)
-global_dof = 0*rotor.number_dof + 1 # node 0, dof: y
+# global_dof = 0*rotor.number_dof + 1 # node 0, dof: y
 # frequency_response.plot(inp=global_dof, out=global_dof).show()
 unbalance_response = rotor.run_unbalance_response([0], [0.001], [0], speed_range)
-probe = Probe(0, Q_(45, "deg"))  # node 0, orientation 45°
+# probe = Probe(0, Q_(45, "deg"))  # node 0, orientation 45°
 # unbalance_response.plot(probe=[probe]).show()
 # unbalance_response.plot_deflected_shape(speed=shaft_speed).show()
 

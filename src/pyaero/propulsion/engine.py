@@ -1731,7 +1731,7 @@ class AxialStage:
         self.centrifugal_stress = (self.AN2 * 10**6) * (self.density * numpy.pi / 3600) * ( 1 + self.rotor.taper_ratio) # Blade Root
         self.blade_life = self.time_til_fracture(self.centrifugal_stress/1e6, s_in.Tt)
         # Disk Life
-        Wr = 1.25 * self.rotor.cax[0]
+        Wr = 1.1 * self.rotor.cax[0]
         self.hr = copy.deepcopy(Wr)
         r_r = s_in.rhub - self.hr
         self.rim_stress = (self.centrifugal_stress * self.rotor.NOB * self.Ah) / (2 * numpy.pi * s_in.rhub * Wr)
@@ -1762,18 +1762,6 @@ class AxialStage:
         match self.machine.lower():
             # Thermal Analysis
             case "turbine":
-                # rho_ref = Pref / (s_in.R * Tref)
-                # mu = 1.458e-6 * Tref**1.5 / (Tref + 110.4)
-                # # Conductivity
-                # air_k  = -2.5714e-8 * Tref**2 + 9.30e-5 * Tref + 6.686e-4
-                # # Prandtl Number
-                # Pr = mu * s_in.cp / air_k
-                # # Rotational Reynolds number
-                # Re_theta = rho_ref * self.omega * inner_radii**2 / mu
-                # # Nusselt number
-                # Nu = self.get_Nu(Re_theta, Pr)
-                # # Convection coefficient
-                # h_faces = Nu * air_k / inner_radii
                 # Hollow Cylinder Approximation (LOW FIDELITY ----> REPLACE WITH 2D SOLVER LATER)
                 h_rim = self.rotor.convection_coefficient
                 Ti = Tref - (Tref - s_in.Tt) * numpy.log(inner_radii / inner_radii[0]) / (numpy.log(inner_radii[-1] / inner_radii[0]) + self.k / (h_rim * inner_radii[0]))
@@ -1794,7 +1782,7 @@ class AxialStage:
         sigma_bore = 1e8
         sigma_bore_prev = None
         err_prev = None
-        ### Iterate to find temperature distribution ###
+        ### Iterate to find stress distribution ###
         for _ in range(max_iterations):
             sigma_h = [sigma_bore]
             sigma_r = [0.0]
@@ -2058,16 +2046,6 @@ class AxialStage:
                 checks[radius_idx]["stator dehaller"] = self.stator_dehallers[radius_idx]
             return aerodynamics, thermo, geometry, performance, checks
         return aerodynamics, thermo, geometry, performance
-
-
-    # Nusselt Number for a Free Disk
-    def get_Nu(self, Re_theta, Pr):
-        Nu = numpy.empty_like(Re_theta)
-        # Laminar
-        Nu[Re_theta < 2.5e5] = 0.35 * Re_theta[Re_theta < 2.5e5]**0.5 * Pr**(1.0/3.0)
-        # Turbulent
-        Nu[Re_theta >= 2.5e5] = 0.0197 * Re_theta[Re_theta >= 2.5e5]**0.8 * Pr**0.6
-        return Nu
 
 
 class RadialStation(Station):
@@ -3329,6 +3307,7 @@ class Engine:
         alpha = Pt_Ps * pressure / Pref
         V = M * a
         q = (1/2)* rho * V**2
+        g = 9.8
         thrust_loading = (beta/alpha) * ((q/beta/wing_loading) * (K1 * (n*beta*wing_loading/q)**2 + K2*(n*beta*wing_loading/q) + Cdo + CDR) + (VS/V) * (acceleration/g))
         return thrust_loading
 
