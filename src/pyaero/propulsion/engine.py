@@ -1721,11 +1721,11 @@ class AxialStage:
         match self.machine.lower():
             case "turbine":
                 s_in = self.stations[2]
-                # Pref = self.component_parameters["stages"][self.idx]["packing"]["pressure"]
+                Pref = self.component_parameters["stages"][self.idx]["packing"]["pressure"]
                 Tref = self.component_parameters["stages"][self.idx]["packing"]["temperature"]
             case "compressor":
                 s_in = self.stations[1]
-                # Pref = s_in.Pt
+                Pref = s_in.Pt
                 Tref = s_in.Tt
         # Blade time til failure
         self.centrifugal_stress = (self.AN2 * 10**6) * (self.density * numpy.pi / 3600) * ( 1 + self.rotor.taper_ratio) # Blade Root
@@ -1746,25 +1746,29 @@ class AxialStage:
         self.inner_radii = numpy.array([bore_radius] + web_radii.tolist() + [r_r])
         self.widths = numpy.array([bore_width] + web_thicknesses.tolist() + [Wr])
         # Thermal Analysis
-        E, alpha, theta, Tm = self.thermal_analysis(Tref, self.inner_radii, s_in)
+        E, alpha, theta, self.Tm = self.thermal_analysis(Tref, Pref, self.inner_radii, s_in)
         # Ring Element Method
         self.ring_element_method(self.inner_radii, self.widths, E, alpha, theta)
-        self.disk_t_rupture = self.time_til_fracture(self.sigma_vm/1e6, Tm) # hours
+        self.disk_t_rupture = self.time_til_fracture(self.sigma_vm/1e6, self.Tm) # hours
         self.disk_life = self.disk_t_rupture.min() # the disk fails where it is weakest
         # Checks
         self.critical_stress = self.sigma_vm[self.disk_t_rupture.argmin()]
-        self.pass_fails = self.check_disk_yield(Tm, self.sigma_vm)
-        # Stress Distribution 
-        self.plot_stresses(self.inner_radii * 1000, Tm)
+        self.pass_fails = self.check_disk_yield(self.Tm, self.sigma_vm)
 
 
-    def thermal_analysis(self, Tref, inner_radii, s_in):
+    def thermal_analysis(self, Tref, Pref, inner_radii, s_in):
+        from pyaero.propulsion.thermal import RotorMesh, ThermalDisk2D
+
         match self.machine.lower():
             # Thermal Analysis
             case "turbine":
-                # Hollow Cylinder Approximation (LOW FIDELITY ----> REPLACE WITH 2D SOLVER LATER)
                 h_rim = self.rotor.convection_coefficient
-                Ti = Tref - (Tref - s_in.Tt) * numpy.log(inner_radii / inner_radii[0]) / (numpy.log(inner_radii[-1] / inner_radii[0]) + self.k / (h_rim * inner_radii[0]))
+                radii = numpy.concatenate((numpy.array(inner_radii), numpy.array([s_in.rhub])))
+                rotormesh = RotorMesh(self.widths, radii, min_div=3, num_horizontal=8)
+                disk = ThermalDisk2D(rotormesh, Tref, Pref, s_in.Tt, h_rim, self.omega, s_in.cp, self.k, relax=1.9, tol=1e-6, max_iter=20000)
+                # Hollow Cylinder Approximation (LOW FIDELITY)
+                # Ti = Tref - (Tref - s_in.Tt) * numpy.log(inner_radii / inner_radii[0]) / (numpy.log(inner_radii[-1] / inner_radii[0]) + self.k / (h_rim * inner_radii[0]))
+                Ti = disk.get_temperature_at_radius(inner_radii)
                 Tm = numpy.array([(Ti[idx+1]-Ti[idx])/2 + Ti[idx] for idx in range(len(Ti)-1)] + [Ti[-1]])
             case "compressor":
                 Tm = numpy.full(len(inner_radii), Tref)
@@ -1874,7 +1878,8 @@ class AxialStage:
         return pass_fails
 
 
-    def plot_stresses(self, r, Tm):
+    def plot_stresses(self):
+        r = self.inner_radii * 1000
         _, ax = plt.subplots(2, 1, figsize=(8, 13))
         ax[0].plot(r, self.sigma_h/1e6, "s-", label=r"$\sigma_h$ (Hoop)")
         ax[0].plot(r, self.sigma_r/1e6, "s-", label=r"$\sigma_r$ (Radial)")
@@ -1888,7 +1893,7 @@ class AxialStage:
         ax[0].legend()
         ax[0].grid(alpha=0.3)
         # Temperature Distribution
-        ax[1].plot(r, Tm, "s-", label=r"Mid-Element Temperature", markersize=10)
+        ax[1].plot(r, self.Tm, "s-", label=r"Mid-Element Temperature", markersize=10)
         ax[1].axhline(0, color="k", lw=0.5)
         ax[1].set_xlabel("Radius (mm)")
         ax[1].set_ylabel("Temperature (K)")
