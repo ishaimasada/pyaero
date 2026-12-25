@@ -118,7 +118,7 @@ class RotorMesh:
         self.widths = widths
         self.radii = radii
         self.lengths = numpy.diff(self.radii)
-        self.min_div = min_div # 3
+        self.min_div = min_div 
         self.num_horizontal = num_horizontal
 
         # Split each element into divisions of elements for conformal interfaces 

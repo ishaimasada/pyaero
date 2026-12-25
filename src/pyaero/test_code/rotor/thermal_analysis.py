@@ -22,4 +22,4 @@ max_iter=20000
 rotormesh = RotorMesh(widths, radii, num_vertical, num_horizontal)
 disk = ThermalDisk2D(rotormesh, Tpack, Ppack, Tgas, h_gas, omega, cp, k, relax, tol, max_iter)
 disk.plot_solution()
-print(disk.get_temperature_at_radius(radii))
+# print(disk.get_temperature_at_radius(radii))

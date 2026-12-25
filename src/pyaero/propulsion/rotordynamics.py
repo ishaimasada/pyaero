@@ -1,12 +1,5 @@
+from pyaero.propulsion.properties import Material
 import numpy
-
-
-class Material:
-    def __init__(self, youngs_modulus, shear_modulus, density, poisson_ratio):
-        self.E = youngs_modulus
-        self.G = shear_modulus
-        self.rho = density
-        self.nu = poisson_ratio
 
 class ShaftElement:
     """

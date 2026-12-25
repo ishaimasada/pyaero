@@ -9,7 +9,6 @@ from scipy.optimize import fsolve
 
 filepath = os.path.abspath(__file__)
 directory = os.path.dirname(filepath)
-# parent_directory = "\\".join(directory.split("\\")[:-1])
 
 from pyaero.aerodynamics.compressible import bisection, isentropic, get_Tt_Ttstar 
 from pyaero.aerodynamics.atmosphere import Ambient, atmosphere
@@ -3110,13 +3109,15 @@ class Engine:
         return numpy.array([turbine_residual, nozzle_residual]), off_design
 
 
-    def solve_offdesign_point(self, operating_condition, throttle_setting, iterators=None):
+    def solve_offdesign_point(self, operating_condition, throttle_setting, map=None, iterators=None):
         tolerance = 1e-6
-        if not hasattr(self, "compressor_map"):
-            with open(directory + "\compressor_map.json", "r") as file:
+        if map is None:
+            with open(directory + "\data\compressor_map.json", "r") as file:
                 map_data = json.load(file)
-            self.compressor_map = Map(map_data)
-            self.compressor_map.scale_map(self.inlet.exit.Wc, self.compressors[0].PR, self.compressors[0].e_t)
+                self.compressor_map = Map(map_data)
+        else:
+            self.compressor_map = map
+        self.compressor_map.scale_map(self.inlet.exit.Wc, self.compressors[0].PR, self.compressors[0].e_t)
         if iterators is None:
             # Default states
             if "TET" in throttle_setting:

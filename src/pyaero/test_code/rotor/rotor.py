@@ -1,6 +1,6 @@
 ### ROSS Sample Code (Requires Python versions later than 3.13) ###
 
-import os, numpy, subprocess
+import numpy, subprocess
 import ross 
 from ross.units import Q_
 from ross.probe import Probe
