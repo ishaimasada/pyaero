@@ -17,3 +17,6 @@ results = gearbox.calculate()
 print(results["mode"])
 print(f"Ratio: {results['overall_ratio']:.3f}:1")
 print(f"Output: {results['actual_output_rpm']:.1f} rpm")
+if results["structural_analysis"] is not None:
+    print("Preliminary tooth-root stress estimates:")
+    print(json.dumps(results["structural_analysis"], indent=2))

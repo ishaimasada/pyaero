@@ -5,6 +5,9 @@
   },
   "target_output_rpm": 4000,
   "efficiency_per_stage": 0.985,
+  "flags": {
+    "solve structural": true
+  },
   "stages": [
     {
       "type": "helical",

@@ -271,13 +271,36 @@ class GearPair:
                 raise ValueError(f"Unsupported gear geometry: {self.geometry_type}")
 
     def lewis_stress(self, loads, Y):
-        """Return preliminary pinion Lewis/Barth bending stress in MPa."""
+        """Return preliminary Lewis/Barth bending stress in MPa."""
         self._require_cylindrical_geometry()
         Ft = loads["Ft"]
         v = loads["v"]
         if Ft < 0 or v < 0 or Y <= 0:
             raise ValueError("Load and speed must be nonnegative and Y must be positive.")
         return float((6.1 + v) / 6.1 * Ft / (self.b * self.mn * Y))
+
+    def solve_structural(self, loads):
+        """Estimate Lewis/Barth tooth-root stress without material rating."""
+        self._require_cylindrical_geometry()
+        beta = np.radians(self.beta)
+        members = {}
+
+        for name, teeth in (("pinion", self.z1), ("gear", self.z2)):
+            virtual_teeth = teeth / np.cos(beta) ** 3
+            form_factor = 0.154 - 0.912 / virtual_teeth
+            members[name] = {
+                "teeth": teeth,
+                "lewis_form_factor": float(form_factor),
+                "bending_stress_MPa": self.lewis_stress(
+                    loads,
+                    Y=form_factor,
+                ),
+            }
+
+        return {
+            "method": "approximate Lewis/Barth",
+            "members": members,
+        }
 
     def _dynamic_factor(self, v, Qv):
         """Return SI AGMA dynamic factor and upper speed limit (m/s)."""
@@ -463,6 +486,7 @@ class Gearbox:
     def __init__(
         self, stages, input_rpm, efficiency_per_stage=0.985,
         target_output_rpm=None, input_power=None,
+        structural_analysis_enabled=False,
     ):
         if not stages:
             raise ValueError("A gearbox requires at least one gear pair.")
@@ -481,6 +505,10 @@ class Gearbox:
         self.input_power = None if input_power is None else float(input_power)
         if self.input_power is not None and self.input_power < 0:
             raise ValueError("Power cannot be negative.")
+        if not isinstance(structural_analysis_enabled, bool):
+            raise TypeError("structural_analysis_enabled must be a bool.")
+        self.structural_analysis_enabled = structural_analysis_enabled
+        self.structural_results = None
 
         self.target_output_rpm = (
             None
@@ -492,6 +520,7 @@ class Gearbox:
     def from_parameters(cls, parameters):
         """Create a gearbox from a decoded JSON-style parameter dictionary."""
         input_parameters = parameters["input"]
+        flags = parameters.get("flags", {})
         stages = [
             GearPair.from_parameters(stage_parameters)
             for stage_parameters in parameters["stages"]
@@ -502,6 +531,7 @@ class Gearbox:
             efficiency_per_stage=parameters.get("efficiency_per_stage", 0.985),
             target_output_rpm=parameters.get("target_output_rpm"),
             input_power=input_parameters["power_W"],
+            structural_analysis_enabled=flags.get("solve structural", False),
         )
 
     @property
@@ -546,6 +576,12 @@ class Gearbox:
             rpm = float(loads["n_out"])
             remaining_power *= self.efficiency_per_stage
 
+        self.structural_results = (
+            self.solve_structural(stage_results)
+            if self.structural_analysis_enabled
+            else None
+        )
+
         target_error_rpm = None
         if self.target_output_rpm is not None:
             target_error_rpm = rpm - self.target_output_rpm
@@ -561,7 +597,23 @@ class Gearbox:
             ),
             "output_power": remaining_power,
             "stages": stage_results,
+            "structural_analysis": self.structural_results,
         }
+
+    def solve_structural(self, stage_results):
+        """Run and store preliminary structural estimates for each stage."""
+        self.structural_results = [
+            {
+                "stage": stage_number,
+                "geometry_type": pair.geometry_type,
+                **pair.solve_structural(stage_result["loads"]),
+            }
+            for stage_number, (pair, stage_result) in enumerate(
+                zip(self.stages, stage_results),
+                start=1,
+            )
+        ]
+        return self.structural_results
 
     def validate_geometry(self):
         stage_reports = [
