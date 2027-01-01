@@ -277,7 +277,8 @@ class GearPair:
         v = loads["v"]
         if Ft < 0 or v < 0 or Y <= 0:
             raise ValueError("Load and speed must be nonnegative and Y must be positive.")
-        return float((6.1 + v) / 6.1 * Ft / (self.b * self.mn * Y))
+        Kv = np.sqrt((5.56 + np.sqrt(v)) / 5.56)  # shaved or ground teeth
+        return float(Kv * Ft / (self.b * self.mn * Y))
 
     def solve_structural(self, loads):
         """Estimate Lewis/Barth tooth-root stress without material rating."""
@@ -287,7 +288,7 @@ class GearPair:
 
         for name, teeth in (("pinion", self.z1), ("gear", self.z2)):
             virtual_teeth = teeth / np.cos(beta) ** 3
-            form_factor = 0.154 - 0.912 / virtual_teeth
+            form_factor = np.pi * (0.154 - 0.912 / virtual_teeth)
             members[name] = {
                 "teeth": teeth,
                 "lewis_form_factor": float(form_factor),
