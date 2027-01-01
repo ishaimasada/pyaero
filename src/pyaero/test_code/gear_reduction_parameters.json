@@ -1,0 +1,40 @@
+{
+  "input": {
+    "rpm": 48000,
+    "power_W": 99000
+  },
+  "target_output_rpm": 4000,
+  "efficiency_per_stage": 0.985,
+  "stages": [
+    {
+      "type": "helical",
+      "members": {
+        "driver_teeth": 23,
+        "driven_teeth": 91
+      },
+      "geometry": {
+        "normal_module_mm": 1.5,
+        "face_width_mm": 25,
+        "helix_angle_deg": 15,
+        "normal_pressure_angle_deg": 20,
+        "addendum_coefficient": 1.0,
+        "clearance_coefficient": 0.25
+      }
+    },
+    {
+      "type": "helical",
+      "members": {
+        "driver_teeth": 29,
+        "driven_teeth": 88
+      },
+      "geometry": {
+        "normal_module_mm": 2.0,
+        "face_width_mm": 35,
+        "helix_angle_deg": 15,
+        "normal_pressure_angle_deg": 20,
+        "addendum_coefficient": 1.0,
+        "clearance_coefficient": 0.25
+      }
+    }
+  ]
+}
