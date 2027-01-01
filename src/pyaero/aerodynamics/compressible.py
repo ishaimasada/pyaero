@@ -219,9 +219,7 @@ def oblique_shock(M1, parameter, gamma, lookup_key="deflection angle"):
     return [M2, theta, beta, Pt2_P1, P2_P1, T2_T1]
 
 
-'''
-RAYLEIGH FLOW FUNCTIONS
-'''
+### RAYLEIGH FLOW ###
 def get_P_Pstar(M, gamma):
     P_Pstar = (1 + gamma) / (1 + gamma*M**2)
     return P_Pstar

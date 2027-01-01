@@ -10,7 +10,7 @@ from scipy.optimize import fsolve
 filepath = os.path.abspath(__file__)
 directory = os.path.dirname(filepath)
 
-from pyaero.aerodynamics.compressible import bisection, isentropic, get_Tt_Ttstar 
+from pyaero.aerodynamics.compressible import normal_shock, rayleigh, bisection, isentropic, get_Tt_Ttstar 
 from pyaero.aerodynamics.atmosphere import Ambient, atmosphere
 
 
@@ -2526,6 +2526,8 @@ class Afterburner:
                 self.exit.set_statics(self.exit.M)
 
     def design_component(self, component_parameters):
+        # "Dry Mode": no fuel is added --> exit gamma is the same as inlet gamma
+        # "Wet Mode": fuel is added --> exit gamma is not the same as inlet gamma (Tt increases from heat)
         self.component_parameters = component_parameters
         match self.component_parameters["flameholder geometry"].lower():
             case "vee gutter":
@@ -2534,11 +2536,11 @@ class Afterburner:
                 self.solve_can()
             case "assymetric":
                 self.solve_assymetric()
+            case "rdc":
+                self.solve_rdc()
 
 
     def solve_vee_gutter(self):
-        # "Dry Mode": no fuel is added --> exit gamma is the same as inlet gamma
-        # "Wet Mode": fuel is added --> exit gamma is not the same as inlet gamma (Tt increases from heat)
         # Equations from Farohki 
         # Design Parameters
         self.N = self.component_parameters["num rings"]
@@ -2568,6 +2570,33 @@ class Afterburner:
         self.PR_dry = self.get_loss(self.inlet.M, self.Me_off, self.inlet.gamma, self.inlet.gamma)
         self.PR_wet = self.get_loss(self.inlet.M, self.Me_on, self.inlet.gamma, self.exit.gamma)
 
+    def solve_assymetric(self):
+        pass
+    def solve_can(self):
+        pass
+
+    def solve_rdc(self):
+        # Design Parameters
+        self.eta = self.component_parameters["efficiency"]
+        self.LHV = self.component_parameters["lower heating value"]
+        W = self.component_parameters["inlet"]["W"]
+        Tt = self.component_parameters["inlet"]["Tt"]
+        Pt = self.component_parameters["inlet"]["Pt"] * 1e3 # Pa
+        FAR = self.component_parameters["inlet"]["FAR"]
+        M = self.component_parameters["inlet"]["M"]
+        exit_Tt = self.component_parameters["Tt exit"]
+        # Total Temperature & Heat Release
+        self.inlet = Station(W, Tt, Pt, FAR=FAR, M=M)
+        self.exit = copy.deepcopy(self.inlet)
+        self.exit.Tt = exit_Tt
+        self.exit.FAR = Burner.get_FAR(self.exit.Tt, self.inlet.Tt, self.inlet.FAR, self.LHV, self.eta, self) 
+        q = self.exit.FAR * self.LHV * self.eta / (1 + self.exit.FAR)
+        # Chapmann-Jouguet (CJ) Theory
+        constant_gamma_CJ_state = self.solve_CJ(q, constant_gamma=True)
+        variable_gamma_CJ_state = self.solve_CJ(q, constant_gamma=False)
+        # Zeldovich - von Neumann - Doring Theory (ZND)
+
+
     # Vee-Gutter Method
     def get_Me(self, A, gamma):
         return numpy.sqrt(((2*(gamma - 1) - gamma*A**2 + numpy.sqrt((gamma*A**2 - 2*gamma + 2)**2 + 2*((gamma - 1)**2)*(A**2 - 2)))) / ((gamma - 1)*(A**2 - 2)))
@@ -2583,6 +2612,8 @@ class Afterburner:
         return (1 + gamma_i*Mi**2*(1 - self.CD/2)*((1 + (gamma_e - 1)/2*Me**2)**(gamma_e/(gamma_e-1)))) / ((1 + gamma_e*Me**2)*((1 + (gamma_i - 1)/2*Mi**2)**(gamma_i/(gamma_i-1))))
 
     def get_exit(self, toggle:str):
+        if not hasattr(self, "inlet") or not hasattr(self, "PR_dry") or not hasattr(self, "PR_wet") or not hasattr(self, "Me_on") or not hasattr(self, "Me_off"):
+            raise ValueError("need to define inlet and pressure loss attributes before applying to exit state.")
         match toggle.lower():
             case "off":
                 exit = copy.deepcopy(self.exit)
@@ -2594,10 +2625,46 @@ class Afterburner:
                 exit.Pt = self.inlet.Pt * self.PR_wet
         return exit
 
-    def solve_assymetric(self):
-        pass
-    def solve_can(self):
-        pass
+    def solve_CJ(self, q, constant_gamma=True):
+        match constant_gamma:
+            case True:
+                # CJ Exit (constant gamma)
+                a1 = numpy.sqrt(self.inlet.gamma * self.inlet.R * self.inlet.T)
+                heat_release_parameter = (self.inlet.gamma**2 - 1)*q / (2 * a1**2)
+                MCJ = numpy.sqrt(1 + heat_release_parameter) + numpy.sqrt(heat_release_parameter)
+                D = MCJ*a1 # CJ Velocity
+                P2 = self.inlet.P * ((1 + self.inlet.gamma*MCJ**2) / (1 + self.inlet.gamma))
+                rho2 = self.inlet.rho * ((1 + self.inlet.gamma)*MCJ**2 / (1 + self.inlet.gamma*MCJ**2))
+                T2 = self.inlet.T * (P2/self.inlet.P) / (rho2/self.inlet.rho)
+            case False:
+                # CJ Exit (variable gamma)
+                B = self.inlet.gamma*(self.exit.gamma**2 - 1)*(1/(self.inlet.gamma-1) + q/a1**2) - self.exit.gamma**2
+                MCJ = numpy.sqrt((B + numpy.sqrt(B**2 - self.exit.gamma**2)) / self.inlet.gamma)
+                D = MCJ*a1 # CJ Velocity
+                P2 = self.inlet.P * ((1 + self.inlet.gamma*MCJ**2) / (1 + self.exit.gamma))
+                rho2 = self.inlet.rho * ((1 + self.exit.gamma)*self.inlet.gamma*MCJ**2 / (self.exit.gamma*(1 + self.inlet.gamma*MCJ**2)))
+                T2 = (P2/(rho2*self.exit.R))
+        a2 = D * (self.inlet.rho / rho2)
+        u2 = D - a2
+        return [MCJ, D, P2, rho2, T2, a2, u2]
+
+    def solve_znd(self, q):
+        [MCJ, _, _, _, _, _, _] = self.solve_CJ(q, constant_gamma=True)
+        # von Neumann state (post normal shock)
+        _, PvN_P1, rhovN_rho1, TvN_T1, PtvN_Pt1, _, MvN = normal_shock(MCJ, self.inlet.gamma, lookup_key="M")
+        PvN = PvN_P1 * self.inlet.P
+        PtvN = PtvN_Pt1 * self.inlet.Pt
+        rhovN = rhovN_rho1 * self.inlet.rho
+        TvN = TvN_T1 * self.inlet.T
+        TtvN = self.inlet.Tt
+        # Rayleigh Flow Heat Addition to a sonic state
+        _, P1_Pstar, Pt1_Ptstar, T1_Tstar, Tt1_Ttstar, rho1_rhostar = rayleigh(parameter=MCJ, gamma=self.inlet.gamma, lookup_key="M")
+        Pstar = self.inlet.P / P1_Pstar
+        Ptstar = self.inlet.Pt / Pt1_Ptstar
+        Ttstar = self.inlet.Tt / Tt1_Ttstar
+        Tstar = self.inlet.T / T1_Tstar
+        rhostar = self.inlet.rho / rho1_rhostar
+        # Chemistry Model (one-step)
 
 
 class Nozzle:
